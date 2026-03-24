@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exam Web App</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #e2e8f0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0; padding: 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .header {
+            width: 100%; display: flex; justify-content: space-between;
+            font-size: 18px; font-weight: bold; color: #38bdf8;
+            margin-bottom: 20px;
+        }
+        .timer { color: #ef4444; font-size: 24px; }
+        .question-box {
+            background: #1e293b; padding: 20px; border-radius: 12px;
+            width: 100%; box-sizing: border-box; margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            border: 1px solid #334155;
+            font-size: 20px; text-align: center;
+        }
+        .option-btn {
+            background: #334155; color: white; border: none;
+            padding: 15px; width: 100%; border-radius: 8px;
+            margin-bottom: 10px; font-size: 16px; cursor: pointer;
+            transition: 0.3s;
+        }
+        .option-btn:active { transform: scale(0.98); }
+        .correct { background: #22c55e !important; }
+        .wrong { background: #ef4444 !important; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="menu">
+        <h2 style="color: #38bdf8; text-align: center;">FANNI TANLANG</h2>
+        <button class="option-btn" onclick="startTest('Badiiy Gimnastika')">Badiiy Gimnastika</button>
+        </div>
+
+    <div id="quiz" class="hidden" style="width: 100%;">
+        <div class="header">
+            <span id="progress">1/50</span>
+            <span class="timer" id="timer">60</span>
+        </div>
+        <div class="question-box" id="question-text">Savol matni</div>
+        <div id="options-container"></div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        let currentSubject = "";
+        let questions = [];
+        let currentQIndex = 0;
+        let score = 0;
+        let timeLeft = 60;
+        let timerInterval;
+        let isPaused = false;
+
+        // Badiiy Gimnastikadan 50 ta qiyin savol (To'liq array)
+        const database = {
+            "Badiiy Gimnastika": [
+                {q: "1. Badiiy gimnastikada tasma (lenta) matosining og'irligi kamida necha gramm?", o: ["30 gr", "35 gr", "40 gr", "45 gr"], a: "35 gr"},
+                {q: "2. Halqaning (obruch) minimal og'irligi necha gramm bo'lishi belgilangan?", o: ["250 gr", "300 gr", "350 gr", "400 gr"], a: "300 gr"},
+                {q: "3. To'p (myach) diametri necha sm oralig'ida bo'lishi shart?", o: ["15-18 sm", "18-20 sm", "20-22 sm", "16-20 sm"], a: "18-20 sm"},
+                {q: "4. Kuokelarning (bulava) uzunligi necha sm bo'lishi kerak?", o: ["30-40 sm", "40-50 sm", "50-60 sm", "45-55 sm"], a: "40-50 sm"},
+                {q: "5. Individual mashqlar uchun ajratilgan vaqt me'yori qancha?", o: ["60-90 sek", "75-90 sek", "90-100 sek", "70-85 sek"], a: "75-90 sek"},
+                {q: "6. Guruh mashqlarida (Group) maydon o'lchami qat'iy qancha?", o: ["12x12 m", "13x13 m", "14x14 m", "15x15 m"], a: "13x13 m"},
+                {q: "7. Tasmaning (lenta) tayoqchasi uzunligi necha sm?", o: ["40-50 sm", "50-60 sm", "60-70 sm", "55-65 sm"], a: "50-60 sm"},
+                {q: "8. Buyum maydon tashqarisiga chiqib ketsa, qancha jarima balli ayiriladi?", o: ["0.10", "0.30", "0.50", "0.70"], a: "0.30"},
+                {q: "9. To'pning (myach) materiali qanday bo'lishi talab etiladi?", o: ["Plastik", "Rezina/sintetik", "Charm", "Yog'och"], a: "Rezina/sintetik"},
+                {q: "10. 'Katta burilish' (Grand pirouette) necha daraja bo'lishi kerak?", o: ["180°", "360°", "720°", "540°"], a: "360°"},
+                {q: "11. Sakrash arqonining (skakalka) uchi qanday tugallanishi kerak?", o: ["Dastak bilan", "Tugun bilan", "Ochiq", "Sim bilan"], a: "Tugun bilan"},
+                {q: "12. Arqon (skakalka) materiali nima bo'lishi mumkin?", o: ["Sintetik/kenevir", "Rezina", "Zanjir", "Charm"], a: "Sintetik/kenevir"},
+                {q: "13. Halqaning (obruch) shakli qanday bo'lishi shart?", o: ["Ellips", "Doira", "Yarim doira", "Sakkizburchak"], a: "Doira"},
+                {q: "14. Tasmaning (lenta) eni necha sm oralig'ida bo'ladi?", o: ["3-4 sm", "4-6 sm", "6-8 sm", "5-7 sm"], a: "4-6 sm"},
+                {q: "15. Musobaqada tasma tugun bo'lib qolsa, yechilmasa jarima qancha?", o: ["0.30", "0.50", "0.80", "1.00"], a: "0.50"},
+                {q: "16. Halqa (obruch) materiali qanday bo'lishi mumkin?", o: ["Yog'och/plastik", "Temir", "Rezina", "Kabel"], a: "Yog'och/plastik"},
+                {q: "17. Kuokelarning (bulava) kallagi diametri maksimal necha mm?", o: ["20 mm", "30 mm", "40 mm", "50 mm"], a: "30 mm"},
+                {q: "18. To'pda qanday bezaklar taqiqlanadi?", o: ["Ranglar", "Logotiplar", "Yaltiroq toshlar", "Naqshlar"], a: "Yaltiroq toshlar"},
+                {q: "19. Maydon yuzasi (carpet) qalinligi necha sm bo'lishi kerak?", o: ["1 sm", "3-5 sm", "5-7 sm", "10 sm"], a: "3-5 sm"},
+                {q: "20. Hakamlar brigadasi necha qismdan iborat bo'ladi?", o: ["D va E", "D, A va E", "A va E", "Faqat D"], a: "D, A va E"},
+                {q: "21. 'Body Difficulty' (BD) nima degani?", o: ["Buyum qiyinligi", "Tana harakati qiyinligi", "Musiqa qiyinligi", "Artistik mahorat"], a: "Tana harakati qiyinligi"},
+                {q: "22. Guruh mashqlarida ishtirokchilar soni nechta?", o: ["4", "5", "6", "8"], a: "5"},
+                {q: "23. 1-Badiiy gimnastika Jahon chempionati qachon bo'lgan?", o: ["1950", "1963", "1975", "1984"], a: "1963"},
+                {q: "24. Tasmaning tayoqchasi qanday materialdan yasaladi?", o: ["Yog'och", "Fiberglass", "Alyuminiy", "Temir"], a: "Fiberglass"},
+                {q: "25. Musiqa vaqti 1 sek oshsa, jarima qancha?", o: ["0.05", "0.10", "0.30", "0.50"], a: "0.05"},
+                {q: "26. 'Fouetté' burilishi nima?", o: ["Sakrash", "Bir oyoqda aylanish", "Egilish", "Dumalash"], a: "Bir oyoqda aylanish"},
+                {q: "27. Kuokalarni havoga otish minimal balandligi?", o: ["1 metr", "2 metr", "Gimnast bo'yidan baland", "5 metr"], a: "Gimnast bo'yidan baland"},
+                {q: "28. 'Artistik' (A) hakamlar nimani baholashadi?", o: ["Qiyinlikni", "Xatolarni", "Musiqa/harakat uyg'unligi", "Kiyimni"], a: "Musiqa/harakat uyg'unligi"},
+                {q: "29. Buyumni maydondan chiqarmasdan tushirib yuborsa, jarima?", o: ["0.30", "0.50", "0.70", "1.00"], a: "0.70"},
+                {q: "30. 'AD' (Apparatus Difficulty) nima?", o: ["Tana harakati", "Buyum qiyinligi", "Vaqt xatosi", "Ko'rinish"], a: "Buyum qiyinligi"},
+                {q: "31. Badiiy gimnastika Olimpiadaga qachon kiritilgan?", o: ["1980", "1984", "1988", "1992"], a: "1984"},
+                {q: "32. Guruh mashqlarida 10 sek kechikish bo'lsa, jarima?", o: ["0.10", "0.30", "0.50", "1.00"], a: "0.50"},
+                {q: "33. Tasma matosi qanday bo'lishi kerak?", o: ["Ipak/satin", "Paxta", "Sintetik plyonka", "Jun"], a: "Ipak/satin"},
+                {q: "34. 'Pivot' qanday bajariladi?", o: ["Ikki oyoqda", "Poynada (bir oyoqda)", "O'tirib", "Sakrab"], a: "Poynada (bir oyoqda)"},
+                {q: "35. Buyum sinib qolsa, gimnast nima qiladi?", o: ["To'xtaydi", "Zaxira olib davom etadi", "Boshidan boshlaydi", "Ball olmaydi"], a: "Zaxira olib davom etadi"},
+                {q: "36. Halqada 'aylanma harakat' qanday bo'ladi?", o: ["Qo'lda", "Tana/buyum atrofida", "Polda", "Bo'yinda"], a: "Tana/buyum atrofida"},
+                {q: "37. Erkaklar musobaqasi Olimpiadaga kiritilganmi?", o: ["Ha", "Yo'q", "Ayrim davlatlarda", "Yaqinda kiritiladi"], a: "Yo'q"},
+                {q: "38. To'pni bilak bilan qisish qanday baholanadi?", o: ["To'g'ri", "Ijro xatosi", "Ball qo'shiladi", "Ixtiyoriy"], a: "Ijro xatosi"},
+                {q: "39. Kuoka bosh qismi shakli qanday?", o: ["Olinadigan", "Shar shaklida", "Yassi", "Sakkizburchak"], a: "Shar shaklida"},
+                {q: "40. Musiqa so'zli (vocal) bo'lishi mumkinmi?", o: ["Mumkin emas", "Bitta mashqda", "Hamma mashqda", "Faqat guruhda"], a: "Hamma mashqda"},
+                {q: "41. 'Penalti' ballarini kim ayiradi?", o: ["D hakam", "E hakam", "Bosh hakam", "A hakam"], a: "Bosh hakam"},
+                {q: "42. Gimnast kiyimi qanday bo'lishi shart?", o: ["Shaffof bo'lmasligi", "Faqat oq", "Qisqa", "Ixtiyoriy"], a: "Shaffof bo'lmasligi"},
+                {q: "43. Halqada 'vibratsiya' xatomi?", o: ["Yo'q", "Ha (ijro xatosi)", "Boshlang'ichlarda yo'q", "Ball qo'shiladi"], a: "Ha (ijro xatosi)"},
+                {q: "44. Arqon o'rniga hozir nima ishlatiladi?", o: ["Hech narsa", "Tasma", "Halqa", "To'p"], a: "Hech narsa"},
+                {q: "45. 'Balance' (muvozanat) necha sek turishi kerak?", o: ["0.5 s", "1 s", "2 s", "3 s"], a: "1 s"},
+                {q: "46. Mashq tugagach, buyum bilan to'xtash shartmi?", o: ["Yo'q", "Ha (final pose)", "Guruhda", "Faqat tasmada"], a: "Ha (final pose)"},
+                {q: "47. 'R' (Risks) harakati nima?", o: ["Oddiy harakat", "Otib, ko'rmasdan tutish", "Yiqilish", "Musiqani buzish"], a: "Otib, ko'rmasdan tutish"},
+                {q: "48. Maydon ostidagi material nima?", o: ["Beton", "Yog'och pol", "Qum", "Muz"], a: "Yog'och pol"},
+                {q: "49. Strazlar (toshlar) soni cheklanganmi?", o: ["Ha", "Yo'q", "100 ta", "1000 ta"], a: "Yo'q"},
+                {q: "50. Eng yosh ishtirokchi (seniors) yoshi?", o: ["14 yosh", "15 yosh", "16 yosh", "18 yosh"], a: "16 yosh"}
+            ]
+        };
+
+        function startTest(subject) {
+            currentSubject = subject;
+            // Savollarni aralashtirib olish
+            questions = database[subject].sort(() => Math.random() - 0.5);
+            currentQIndex = 0;
+            score = 0;
+            
+            document.getElementById('menu').classList.add('hidden');
+            document.getElementById('quiz').classList.remove('hidden');
+            
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if (currentQIndex >= questions.length) {
+                // Test tugadi, botga ma'lumot jo'natish
+                tg.sendData(`${currentSubject}: ${score}/${questions.length}`);
+                return;
+            }
+
+            isPaused = false;
+            timeLeft = 60;
+            document.getElementById('timer').innerText = timeLeft;
+            document.getElementById('progress').innerText = `${currentQIndex + 1}/50`;
+
+            const qData = questions[currentQIndex];
+            document.getElementById('question-text').innerText = qData.q;
+
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = '';
+
+            let options = [...qData.o].sort(() => Math.random() - 0.5);
+
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.innerText = opt;
+                btn.onclick = () => checkAnswer(btn, opt, qData.a);
+                optionsContainer.appendChild(btn);
+            });
+
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if(!isPaused) {
+                    timeLeft--;
+                    document.getElementById('timer').innerText = timeLeft;
+                    if (timeLeft <= 0) checkAnswer(null, null, qData.a);
+                }
+            }, 1000);
+        }
+
+        function checkAnswer(btn, selected, correct) {
+            if (isPaused) return;
+            isPaused = true;
+            clearInterval(timerInterval);
+
+            const buttons = document.querySelectorAll('.option-btn');
+            buttons.forEach(b => {
+                b.disabled = true;
+                if (b.innerText === correct) b.classList.add('correct');
+            });
+
+            if (selected === correct) {
+                score++;
+            } else if (btn) {
+                btn.classList.add('wrong');
+            }
+
+            // 10 soniyadan keyin keyingi savol
+            setTimeout(() => {
+                currentQIndex++;
+                loadQuestion();
+            }, 10000);
+        }
+    </script>
+</body>
+</html>
